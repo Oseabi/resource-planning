@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { downloadItem, GraphError } from "@/lib/sharepoint/graph";
+import { downloadItem, GraphError, isSharePointConfigured } from "@/lib/sharepoint/graph";
 import { attachmentSource, contentDisposition, contentTypeFor, cvSource, type FileSource } from "@/lib/candidate-files";
 
 const CV_BUCKET = "cvs";
@@ -18,6 +18,19 @@ const LETTER_BUCKET = "oem-letters";
  * not yet moved, from the private cvs bucket. Either way the browser only ever
  * sees this route: no SharePoint or storage link leaves the server.
  */
+/**
+ * A row's SharePoint link, ignored where this server has no SharePoint
+ * settings. Records are linked to SharePoint while their bucket copy is still
+ * kept, so a server without the settings (the hosted app before they are
+ * added there) goes on serving the copy instead of failing.
+ */
+function withoutDriveWhenOff<T extends object>(row: T, keys: (keyof T)[]): T {
+  if (isSharePointConfigured()) return row;
+  const copy = { ...row };
+  for (const k of keys) (copy as Record<keyof T, unknown>)[k] = null;
+  return copy;
+}
+
 export async function GET(_request: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind, id } = await params;
   const supabase = await createClient();
@@ -38,7 +51,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
       .eq("id", id)
       .maybeSingle();
     if (data) {
-      source = cvSource(data);
+      source = cvSource(withoutDriveWhenOff(data, ["cv_drive_id", "cv_drive_item_id"]));
       filename = data.cv_original_filename;
     }
   } else if (kind === "attachment") {
@@ -48,7 +61,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
       .eq("id", id)
       .maybeSingle();
     if (data) {
-      source = attachmentSource(data);
+      source = attachmentSource(withoutDriveWhenOff(data, ["drive_id", "drive_item_id"]));
       filename = data.original_filename;
     }
   } else if (kind === "tender") {

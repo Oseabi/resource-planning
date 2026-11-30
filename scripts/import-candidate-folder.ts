@@ -71,7 +71,7 @@ import {
 } from "@/lib/cv-folder-import";
 import type { CandidateAttachmentKind } from "@/lib/supabase/database.types";
 import { getItemByPath, uploadFile } from "@/lib/sharepoint/graph";
-import { libraryRelativePath } from "@/lib/sharepoint/paths";
+import { archivePath, libraryRelativePath } from "@/lib/sharepoint/paths";
 
 const BUCKET = "cvs";
 
@@ -87,7 +87,7 @@ type Placed = { kind: "drive"; driveId: string; itemId: string } | { kind: "stor
 const SYSTEM_FOLDER = "Imported (system)";
 
 function sharePointConfig(env: Record<string, string>) {
-  for (const k of ["MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "SHAREPOINT_DRIVE_ID"]) {
+  for (const k of ["MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "SHAREPOINT_DRIVE_ID", "SHAREPOINT_ARCHIVE_FOLDER"]) {
     if (env[k] && process.env[k] === undefined) process.env[k] = env[k];
   }
   if (!(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET && env.SHAREPOINT_DRIVE_ID)) return null;
@@ -265,11 +265,11 @@ async function main() {
     if (sp) {
       const rel = libraryRelativePath(sp.libraryRoot, absPath);
       if (rel) {
-        const item = await getItemByPath(sp.driveId, rel);
+        const item = await getItemByPath(sp.driveId, archivePath(rel));
         if (item) return { kind: "drive", driveId: sp.driveId, itemId: item.id };
         throw new Error(`"${rel}" is not in SharePoint yet (still syncing?)`);
       }
-      const item = await uploadFile(sp.driveId, `${SYSTEM_FOLDER}/${roleFolder}/${personFolder}`, name, fs.readFileSync(absPath),
+      const item = await uploadFile(sp.driveId, archivePath(`${SYSTEM_FOLDER}/${roleFolder}/${personFolder}`), name, fs.readFileSync(absPath),
                                     MIME[ext] ?? attachmentContentType(name));
       return { kind: "drive", driveId: sp.driveId, itemId: item.id };
     }

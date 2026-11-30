@@ -10,7 +10,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 describe("paths", () => {
   it("encodes each segment and drops empty ones", () => {
-    expect(encodeDrivePath("C# Developer/Thabo O'Neil/CV (1).pdf")).toBe("C%23%20Developer/Thabo%20O''Neil/CV%20(1).pdf");
+    expect(encodeDrivePath("C# Developer/Thabo O'Neil/CV (1).pdf")).toBe("C%23%20Developer/Thabo%20O%27Neil/CV%20(1).pdf");
     expect(encodeDrivePath("\\Role\\Person\\")).toBe("Role/Person");
   });
   it("finds a file's path inside the synced library", () => {
@@ -85,5 +85,15 @@ describe("graph", () => {
     } finally {
       process.env = old;
     }
+  });
+});
+
+describe("archivePath", () => {
+  it("puts paths under the archive folder when one is set", async () => {
+    const { archivePath } = await import("@/lib/sharepoint/paths");
+    const env = { SHAREPOINT_ARCHIVE_FOLDER: "05. Daily Operations/Candidate Database/" };
+    expect(archivePath("Project Manager/Jane/CV.pdf", env)).toBe("05. Daily Operations/Candidate Database/Project Manager/Jane/CV.pdf");
+    expect(archivePath("App uploads/123", env)).toBe("05. Daily Operations/Candidate Database/App uploads/123");
+    expect(archivePath("Role/Person/x.pdf", {})).toBe("Role/Person/x.pdf");
   });
 });

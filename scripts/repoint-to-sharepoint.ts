@@ -18,8 +18,10 @@
  * Re-running links only what is still unlinked.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { archivePath } from "@/lib/sharepoint/paths";
 
 function loadEnv(): Record<string, string> {
   const env: Record<string, string> = {};
@@ -63,6 +65,26 @@ async function main() {
   ];
   console.log(`${jobs.length} file(s) still only in the bucket (${cands?.length ?? 0} CVs, ${atts?.length ?? 0} documents). ${apply ? "Linking." : "Dry run."}`);
 
+  // Folders get renamed in the live archive (the import recorded "Java
+  // Developers"; the folder is "Java Developer"), so a path that misses is
+  // looked up in the synced copy by person folder and file name before
+  // anything is uploaded a second time.
+  const localRoot =
+    env.SHAREPOINT_LIBRARY_ROOT || path.join(os.homedir(), "TIPP FOCUS HOLDINGS (PTY) LTD", "Resourcing - Candidate Database");
+  const byPersonAndName = new Map<string, string[]>();
+  const walk = (dir: string, rel: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else {
+        const key = `${path.posix.basename(rel)}/${e.name}`.toLowerCase();
+        byPersonAndName.set(key, [...(byPersonAndName.get(key) ?? []), r]);
+      }
+    }
+  };
+  if (fs.existsSync(localRoot)) walk(localRoot, "");
+  else console.log(`(Synced archive not found at ${localRoot}; renamed folders will not be matched.)`);
+
   let linked = 0, uploaded = 0, failed = 0;
   const unresolved: string[] = [];
   for (const j of jobs) {
@@ -70,13 +92,21 @@ async function main() {
       let itemId: string | null = null;
       let how = "";
       if (j.source) {
-        const item = await getItemByPath(driveId, j.source);
+        const item = await getItemByPath(driveId, archivePath(j.source));
         if (item) { itemId = item.id; how = `linked ${j.source}`; }
+        else {
+          const key = `${path.posix.basename(path.posix.dirname(j.source))}/${path.posix.basename(j.source)}`.toLowerCase();
+          const moved = byPersonAndName.get(key) ?? [];
+          if (moved.length === 1) {
+            const found = await getItemByPath(driveId, archivePath(moved[0]));
+            if (found) { itemId = found.id; how = `linked ${moved[0]} (recorded as ${j.source})`; }
+          }
+        }
       }
       if (!itemId) {
-        const folder = j.source
-          ? `Imported (system)/${path.posix.dirname(j.source)}`
-          : `App uploads/${j.candidateId}`;
+        const folder = archivePath(
+          j.source ? `Imported (system)/${path.posix.dirname(j.source)}` : `App uploads/${j.candidateId}`,
+        );
         how = `upload to ${folder}/ (${j.source ? "source not in the library" : "no archive source"})`;
         if (apply) {
           const { data: blob, error } = await db.storage.from("cvs").download(j.path);

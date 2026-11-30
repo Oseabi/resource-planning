@@ -38,9 +38,13 @@ async function main() {
   const drives = (await (await graphFetch(`/sites/${site.id}/drives?$select=id,name,webUrl`)).json()) as {
     value: { id: string; name: string; webUrl: string }[];
   };
-  console.log("Document libraries:");
+  // The archive is a folder inside a library, so look for it in each one.
+  const folder = process.env.SHAREPOINT_ARCHIVE_FOLDER || "05. Daily Operations/Candidate Database";
+  const { getItemByPath } = await import("@/lib/sharepoint/graph");
+  console.log(`Document libraries (looking for the folder "${folder}"):`);
   for (const d of drives.value) {
-    const mark = /candidate/i.test(d.name) ? "   <- candidate archive?" : "";
+    const hit = await getItemByPath(d.id, folder).catch(() => null);
+    const mark = hit ? "   <- holds the candidate archive: use this as SHAREPOINT_DRIVE_ID" : "";
     console.log(`  ${d.name}\n    drive id: ${d.id}${mark}`);
   }
 }

@@ -6,9 +6,10 @@
 
 /** One path segment encoded for a Graph "root:/a/b:" address. */
 function encodeSegment(segment: string): string {
-  // encodeURIComponent leaves ' ( ) ! * alone; Graph accepts them, but a ' in a
-  // path segment breaks OData parsing, so double it as OData expects.
-  return encodeURIComponent(segment.replace(/'/g, "''"));
+  // encodeURIComponent leaves ' ( ) ! * alone. A ' is sent once, as %27:
+  // doubling it the OData way ('') makes Graph look for a name with two
+  // apostrophes, which was tried against the real library and found nothing.
+  return encodeURIComponent(segment).replace(/'/g, "%27");
 }
 
 /** "Role/Person/CV.pdf" -> "Role/Person/CV.pdf" encoded per segment, no leading slash. */
@@ -31,6 +32,22 @@ export function libraryRelativePath(libraryRoot: string, absolutePath: string): 
   if (file.toLowerCase() === root.toLowerCase()) return null;
   if (!file.toLowerCase().startsWith(root.toLowerCase() + "/")) return null;
   return file.slice(root.length + 1);
+}
+
+/**
+ * A path inside the candidate archive, as a path inside its library.
+ *
+ * The archive is not a library of its own: it is the folder "05. Daily
+ * Operations/Candidate Database" in the Resourcing Library, synced on its own
+ * (which is why the synced folder is called "Resourcing - Candidate
+ * Database"). SHAREPOINT_ARCHIVE_FOLDER names that folder; everything the app
+ * looks up or uploads, including "App uploads" and "Imported (system)", lives
+ * under it, so all candidate files sit together.
+ */
+export function archivePath(relative: string, env: Record<string, string | undefined> = process.env): string {
+  const folder = (env.SHAREPOINT_ARCHIVE_FOLDER ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const rel = relative.replace(/\\/g, "/").replace(/^\/+/, "");
+  return folder ? `${folder}/${rel}` : rel;
 }
 
 /** A folder and file name joined for upload, with characters SharePoint refuses replaced. */

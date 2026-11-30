@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { candidateDriveId, isSharePointConfigured, uploadFile } from "@/lib/sharepoint/graph";
 import { contentTypeFor } from "@/lib/candidate-files";
+import { archivePath } from "@/lib/sharepoint/paths";
 
 /**
  * Where a file uploaded through the app is kept.
@@ -30,7 +31,7 @@ export async function storeCandidateFile(
   const type = contentType || file.type || contentTypeFor(file.name);
   if (isSharePointConfigured()) {
     const driveId = candidateDriveId();
-    const item = await uploadFile(driveId, `${APP_UPLOADS_FOLDER}/${candidateId}`, file.name, bytes, type);
+    const item = await uploadFile(driveId, archivePath(`${APP_UPLOADS_FOLDER}/${candidateId}`), file.name, bytes, type);
     return { kind: "drive", driveId, itemId: item.id };
   }
   const { error } = await createAdminClient().storage.from(BUCKET).upload(storagePath, Buffer.from(bytes), {
