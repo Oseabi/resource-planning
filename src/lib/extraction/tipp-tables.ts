@@ -27,6 +27,8 @@ import {
   splitList,
   splitDuration,
   expandSkillLine,
+  splitAchievementSkills,
+  isSkillHeading,
   mostRecentRole,
   yearsFromRows,
 } from "@/lib/extraction/tipp-template";
@@ -382,11 +384,30 @@ export function parseTippTables(
   // The header block is the first table of label/value pairs.
   const header = new Map<string, string>();
   for (const rows of tables) {
+    // A PDF of the 2025-26 template can leave labels empty and stack their
+    // values in the cell of the last label of the run: AVAILABILITY and
+    // CURRENT SALARY blank, EXPECTED SALARY holding "One calendar month /
+    // <current salary> / <expected salary>". When the lines in that cell
+    // number exactly the labels of the run, each label gets its own line.
+    let pending: string[] = [];
     for (const row of rows) {
-      if (row.length < 2) continue;
-      const label = HEADER_LABELS[normalise(row[0] ?? "")];
-      if (!label || header.has(label)) continue;
-      header.set(label, (row[1] ?? "").trim());
+      const raw = normalise(row[0] ?? "");
+      const label = HEADER_LABELS[raw];
+      const value = (row[1] ?? "").trim();
+      if (!value) {
+        if (raw) pending.push(label ?? raw);
+        continue;
+      }
+      const lines = value.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (pending.length && lines.length === pending.length + 1) {
+        pending.forEach((p, i) => {
+          if (HEADER_LABELS[p] === p && !header.has(p)) header.set(p, lines[i]);
+        });
+        if (label && !header.has(label)) header.set(label, lines[lines.length - 1]);
+      } else if (label && !header.has(label)) {
+        header.set(label, value);
+      }
+      pending = [];
     }
     if (header.has("FULL NAME")) break;
   }
@@ -443,15 +464,41 @@ export function parseTippTables(
       career.push(...dataRows(rows, ["COMPANY", "POSITION", "DURATION"]));
       continue;
     }
+    // The PDF template's certificates table: name, an empty column, year.
+    if (opensWith(rows, ["CERTIFICATES", "", "YEAR"]) || opensWith(rows, ["CERTIFICATES", "YEAR"])) {
+      const twoCol = opensWith(rows, ["CERTIFICATES", "YEAR"]) && !opensWith(rows, ["CERTIFICATES", "", "YEAR"]);
+      for (const r of rows) {
+        if (isEmptyRow(r) || /^CERTIFICATES$/.test(normalise(r[0] ?? ""))) continue;
+        const name = oneLine(r[0]);
+        if (name) certificates.push({ a: name, b: twoCol ? "" : oneLine(r[1]), c: oneLine(twoCol ? r[1] : r[2]) });
+      }
+      continue;
+    }
     if (opensWith(rows, ["QUALIFICATION", "INSTITUTION", "YEAR"])) {
       const parsed = dataRows(rows, ["QUALIFICATION", "INSTITUTION", "YEAR"]);
       // Both tables share a shape, so the preceding heading decides which it is.
       (section === "CERTIFICATES AND COURSES" ? certificates : education).push(...parsed);
       continue;
     }
+    // A qualifications table with no YEAR column (one PDF of the 2025-26
+    // template). Without this the whole table was read as nothing.
+    if (opensWith(rows, ["QUALIFICATION", "INSTITUTION"])) {
+      const parsed = dataRows(rows, ["QUALIFICATION", "INSTITUTION"]).map((r) => ({ ...r, c: "" }));
+      (section === "CERTIFICATES AND COURSES" ? certificates : education).push(...parsed);
+      continue;
+    }
     // The SKILLSET table: category, the skills under it, and years per skill.
     // Its header reads SKILLS / PROFICIENCY / YEARS OF EXPERIENCE, though no
     // issued CV records a proficiency; the middle column is the skill list.
+    // The PDF template's two-column skills table: the skill, then its years.
+    // Read as free text, the years became skills of their own ("5 years").
+    if (opensWith(rows, ["SKILLS", "YEARS OF EXPERIENCE"]) && !opensWith(rows, ["SKILLS", "PROFICIENCY", "YEARS OF EXPERIENCE"])) {
+      for (const r of rows) {
+        if (isEmptyRow(r) || isColumnHeader(r, ["SKILLS", "YEARS OF EXPERIENCE"])) continue;
+        skills.push(...expandSkillLine(oneLine(r[0])));
+      }
+      continue;
+    }
     if (opensWith(rows, ["SKILLS", "PROFICIENCY", "YEARS OF EXPERIENCE"])) {
       skillMatrix.push(...skillRows(rows));
       continue;
@@ -495,9 +542,11 @@ export function parseTippTables(
     } else if (section === "SKILLS" || section === "SKILLS AND TRAINING") {
       skills.push(...text.split("\n").flatMap(expandSkillLine));
     } else if (section === "ACHIEVEMENTS" || section === "OTHER ACHIEVEMENTS") {
-      // Kept as written, sub-headings and all. Its shape differs on every CV
-      // and it is read by people, not scored.
-      achievementBlocks.push(text);
+      // Kept as written, sub-headings and all, except a skills list the
+      // newer template files here (see splitAchievementSkills).
+      const { skills: listed, rest } = splitAchievementSkills(text);
+      skills.push(...listed);
+      if (rest) achievementBlocks.push(rest);
     } else if (section === "CERTIFICATIONS") {
       // A free-form block one CV carries beside the certificates table:
       // course names with providers and dates. Short lines that are not
@@ -526,7 +575,7 @@ export function parseTippTables(
   // heading says they would be. Left as skills they score nothing against a
   // tender's certification requirement.
   const matrixSkills = skillMatrix.flatMap((c) => c.skills.map((s) => s.name));
-  const allSkills = [...skills, ...matrixSkills];
+  const allSkills = [...skills, ...matrixSkills].filter((s) => !isSkillHeading(s));
   const certFromSkills = allSkills.filter(isCertificationEntry);
   const plainSkills = allSkills.filter((s) => !isCertificationEntry(s));
 

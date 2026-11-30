@@ -353,6 +353,52 @@ export function expandSkillLine(line: string): string[] {
     .filter((part) => part.length > 1);
 }
 
+/** A sub-heading inside ACHIEVEMENTS that introduces a list of skills. */
+const SKILLS_SUBHEADING_RE =
+  /^(?:core |key |professional |technical |behaviou?ral |functional |personal |soft )?(?:skills?|skill ?set|competenc(?:e|es|ies)|areas of expertise)(?:\s+(?:and|&)\s+(?:skills?|competenc(?:e|es|ies)|(?:key )?areas of expertise|strengths?))?\s*:?$/i;
+
+/**
+ * Whether a skills entry is a heading rather than a skill: "SKILLS",
+ * "Technical Skills", "Systems:", "Technical Competencies:". These come from
+ * a list's own sub-headings and would otherwise be stored as skills.
+ */
+export function isSkillHeading(entry: string): boolean {
+  const t = entry.trim();
+  return SKILLS_SUBHEADING_RE.test(t) || (/:$/.test(t) && t.length <= 40);
+}
+
+/**
+ * Split an ACHIEVEMENTS block into the skills it lists and everything else.
+ *
+ * The 2025-26 template leaves its SKILLSET table empty and writes the skills
+ * under ACHIEVEMENTS instead, behind a sub-heading of their own ("Core
+ * Skills", "Core Competencies", "Core Competences and Skills", "Technical
+ * Skills", "Skills / Behavioral Competencies:"). Kept as achievements, those
+ * people had no skills at all to match on. A sub-heading is a short line with
+ * no bullet; the lines under a skills heading become skills until the next
+ * heading that is not about skills. Real achievements, accomplishments and
+ * affiliations stay as written.
+ */
+export function splitAchievementSkills(text: string): { skills: string[]; rest: string } {
+  const skills: string[] = [];
+  const kept: string[] = [];
+  let inSkills = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const bulleted = /^[•▪●◦‣∙·*-]/.test(line);
+    const isHeading = !bulleted && line.length <= 60 && !/[.;]$/.test(line);
+    if (isHeading) {
+      inSkills = SKILLS_SUBHEADING_RE.test(line);
+      if (!inSkills) kept.push(line);
+      continue;
+    }
+    if (inSkills) skills.push(...expandSkillLine(line));
+    else kept.push(raw.trimEnd());
+  }
+  return { skills: skills.filter((s, i, all) => all.indexOf(s) === i), rest: kept.join("\n") };
+}
+
 /**
  * The bullet a skills cell was typed with, gone. A cell written as several
  * bulleted items on one line ("• SQL; • Oracle; • DB2") carries a glyph at
@@ -386,7 +432,7 @@ export function mapAvailability(
   const v = value.toLowerCase();
   // Checked before "available", because "available from 1 March" is a notice
   // period, not immediate availability.
-  if (/notice|month|week|available from|resign/.test(v)) return "notice_period";
+  if (/notice|month|week|available from|resign|\b\d+\s*(?:working\s+)?days?\b/.test(v)) return "notice_period";
   if (/not available|unavailable|committed/.test(v)) return "unavailable";
   if (/immediate|available|now|ready/.test(v)) return "available";
   return undefined;
@@ -681,7 +727,7 @@ export function parseTippTemplate(
   ]
     .filter((s) => s.length > 1 && !TABLE_HEADERS.has(s.toUpperCase()))
     .flatMap(expandSkillLine)
-    .filter((s, i, all) => all.indexOf(s) === i);
+    .filter((s, i, all) => !isSkillHeading(s) && all.indexOf(s) === i);
 
   // POSITION is the stated role. Older copies use that slot for DATE OF BIRTH
   // and state no role at all, so the most recent job title stands in.

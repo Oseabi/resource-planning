@@ -440,3 +440,47 @@ describe("parseTippTables on the issued template", () => {
     ]);
   });
 });
+
+describe("parseTippTables on the 2025-26 PDF template", () => {
+  const header = [
+    ["FULL NAME (S)", "Test Candidate"],
+    ["POSITON", "Analyst"],
+    ["YEARS OF EXPERIENCE", "7 years"],
+    ["AVAILABILITY"],
+    ["CURRENT SALARY"],
+    ["EXPECTED SALARY", "One calendar month\nR100 000 per annum\nR120 000 per annum"],
+  ];
+
+  it("gives each empty label its own line of the stacked value", () => {
+    const r = parseTippTables([header], NOW);
+    expect(r?.availability).toBe("notice_period");
+    expect(r?.availability_note).toBe("One calendar month");
+  });
+
+  it("reads the CERTIFICATES / YEAR table and the two-column skills table", () => {
+    const r = parseTippTables(
+      [
+        header,
+        [["CERTIFICATES AND COURSES"]],
+        [["CERTIFICATES", "", "YEAR"], ["Example Course", "", "Current"], ["Example Certification", "", "2024"]],
+        [["SKILLS"]],
+        [["SKILLS", "YEARS OF EXPERIENCE"], ["Skill One, Skill Two, and Skill Three (Tool)", "5 years"], ["Skill Four", "7 years"]],
+      ],
+      NOW,
+    );
+    expect(r?.certifications).toEqual(["Example Course", "Example Certification"]);
+    const all = [...(r?.skills ?? []), ...(r?.technical_skills ?? [])];
+    expect(all).toEqual(expect.arrayContaining(["Skill One", "Skill Two", "Skill Three (Tool)", "Skill Four"]));
+    expect(all.some((s) => /years/.test(s))).toBe(false);
+  });
+});
+
+describe("parseTippTables, a qualifications table with no year column", () => {
+  it("reads every row", () => {
+    const r = parseTippTables(
+      [HEADER, [["QUALIFICATIONS"]], [["QUALIFICATION", "INSTITUTION"], ["Example Degree", "University A"], ["Example Diploma", "University B"]]],
+      NOW,
+    );
+    expect(r?.education?.map((e) => e.institution)).toEqual(["University A", "University B"]);
+  });
+});

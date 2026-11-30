@@ -11,6 +11,8 @@ import {
   splitList,
   splitDuration,
   expandSkillLine,
+  splitAchievementSkills,
+  isSkillHeading,
   mostRecentRole,
   yearsFromRows,
 } from "@/lib/extraction/tipp-template";
@@ -389,5 +391,44 @@ describe("the parser is reached through the normal entry point", () => {
     expect(fields.current_role).toBe("Business Analyst");
     expect(fields.current_role).not.toBe("Duration");
     expect(fields.education.length).toBeGreaterThan(0);
+  });
+});
+
+describe("splitAchievementSkills", () => {
+  it("moves a Core Skills list to skills and keeps real achievements", () => {
+    const { skills, rest } = splitAchievementSkills(
+      "Core Competencies\n• AML/CFT Compliance\n• Transaction Monitoring\nAchievements\n• Best Performer 2021",
+    );
+    expect(skills).toEqual(["AML/CFT Compliance", "Transaction Monitoring"]);
+    expect(rest).toBe("Achievements\n• Best Performer 2021");
+  });
+
+  it("reads nested skills headings and drops a block that was only skills", () => {
+    const { skills, rest } = splitAchievementSkills("Skills\nBehavioral Competencies:\n• Articulating ideas\nTechnical Skills\n• Microsoft Excel");
+    expect(skills).toEqual(["Articulating ideas", "Microsoft Excel"]);
+    expect(rest).toBe("");
+  });
+
+  it("leaves affiliations and accomplishments alone", () => {
+    const text = "Affiliations\n• Legal Practice Council";
+    expect(splitAchievementSkills(text)).toEqual({ skills: [], rest: text });
+  });
+});
+
+describe("isSkillHeading", () => {
+  it("knows a heading from a skill", () => {
+    for (const h of ["SKILLS", "Skills", "Technical Skills", "Systems:", "Technical Competencies:", "Core Competences and Skills"]) {
+      expect(isSkillHeading(h)).toBe(true);
+    }
+    for (const s of ["Transaction Monitoring", "SQL", "Communication skills development programme"]) {
+      expect(isSkillHeading(s)).toBe(false);
+    }
+  });
+});
+
+describe("mapAvailability, a notice in days", () => {
+  it("reads 30 days as a notice period", () => {
+    expect(mapAvailability("30 days")).toBe("notice_period");
+    expect(mapAvailability("Immediately")).toBe("available");
   });
 });
