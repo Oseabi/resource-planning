@@ -23,6 +23,7 @@ import { splitSections } from "@/lib/extraction/sections";
 import { emptyExtractedFields, type ExtractedCandidateFields } from "@/lib/extraction/types";
 import { parseTippTemplate, looksLikeTippTemplate } from "@/lib/extraction/tipp-template";
 import { parseTippTables } from "@/lib/extraction/tipp-tables";
+import { parseSubmissionForm } from "@/lib/extraction/submission-form";
 import type { DocumentTables } from "@/lib/extraction/docx-tables";
 
 function dedupe(values: string[]): string[] {
@@ -219,6 +220,10 @@ export function parseTextToFields(
   // parser is authoritative.
   const templated = parseTippTemplate(text);
   if (templated) return templated;
+
+  // The 2019-20 client submission form (BMW / TYME / NEF copies).
+  const form = parseSubmissionForm(text);
+  if (form) return form;
 
   const fields = emptyExtractedFields();
   const { preamble, sections } = splitSections(text);
