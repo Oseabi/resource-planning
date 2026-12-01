@@ -212,8 +212,23 @@ export function parseTextToFields(
     // everything it did find.
     const fromText = parseTippTemplate(text);
     const summary = fromTables.professional_summary ?? fromText?.professional_summary ?? null;
+    // The November 2026 template keeps the career summary in a table but
+    // writes each job (Company / Role / Duration / Duties) as paragraphs, so the
+    // table reader finds the jobs without a single duty. The text reader has
+    // them, and wins when the tables gave none.
+    const tableDuties = fromTables.work_experience.some((j) => j.description);
+    const textDuties = fromText?.work_experience.some((j) => j.description) ?? false;
+    const fillList = <K extends "skills" | "technical_skills" | "certifications" | "qualifications">(k: K) =>
+      fromTables[k].length > 0 ? fromTables[k] : (fromText?.[k] ?? []);
     return {
       ...fromTables,
+      work_experience: !tableDuties && textDuties ? fromText!.work_experience : fromTables.work_experience,
+      skills: fillList("skills"),
+      technical_skills: fillList("technical_skills"),
+      certifications: fillList("certifications"),
+      qualifications: fillList("qualifications"),
+      certificates: fromTables.certificates.length > 0 ? fromTables.certificates : (fromText?.certificates ?? []),
+      education: fromTables.education.length > 0 ? fromTables.education : (fromText?.education ?? []),
       email: fromTables.email ?? extractEmail(text),
       phone: fromTables.phone ?? extractPhone(text),
       linkedin_url: fromTables.linkedin_url ?? extractLinks(text).linkedin_url,

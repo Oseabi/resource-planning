@@ -43,6 +43,8 @@ const HEADING_ALIASES: Record<string, string> = {
   POSITON: "POSITION",
   "CANDIDATE OVERVIEW": "CANDIDATE SUMMARY",
   "CANDIDATE PROFILE": "CANDIDATE SUMMARY",
+  // The November 2026 template names the section EMPLOYMENT HISTORY.
+  "EMPLOYMENT HISTORY": "EMPLOYMENT RECORD",
 };
 
 /** Headings that start a section, in the order the template lays them out. */
@@ -333,7 +335,7 @@ const SKILL_PREAMBLE_RE =
  * anything.
  */
 export function expandSkillLine(line: string): string[] {
-  const trimmed = stripBullet(line);
+  const trimmed = stripGroupLabel(stripBullet(line)).replace(/\s*\|\s*/g, "; ");
   // Semicolons are the stronger separator: a line that uses them keeps its
   // commas inside the items.
   if (trimmed.includes(";")) {
@@ -353,13 +355,28 @@ export function expandSkillLine(line: string): string[] {
     .filter((part) => part.length > 1);
 }
 
+/**
+ * A skills line that starts with the name of its group ("Technical: Python,
+ * SQL", "AI and ML: LLMs, Generative AI", "Big Data Ecosystem: Hadoop") keeps
+ * only the list: otherwise the first skill is read as "Technical: Python". The
+ * label is a few words with no digits; "Microsoft Certified: ..." is a
+ * certificate name, not a group, and stays as written.
+ */
+function stripGroupLabel(text: string): string {
+  const m = /^([A-Za-z][A-Za-z&/ -]{0,40}?)\s*:\s+(\S.*)$/.exec(text);
+  if (!m) return text;
+  const label = m[1].trim();
+  if (label.split(/\s+/).length > 5 || /certified/i.test(label)) return text;
+  return m[2].trim();
+}
+
 /** A sub-heading inside ACHIEVEMENTS that introduces a list of skills. */
 const SKILLS_SUBHEADING_RE =
   /^(?:core |key |professional |technical |behaviou?ral |functional |personal |soft )?(?:skills?|skill ?set|competenc(?:e|es|ies)|areas of expertise)(?:\s+(?:and|&)\s+(?:skills?|competenc(?:e|es|ies)|(?:key )?areas of expertise|strengths?|knowledge))?\s*:?$/i;
 
 /** A heading inside ACHIEVEMENTS that ends a skills list rather than continuing it. */
 const OTHER_SECTION_RE =
-  /^(?:key |other |professional |additional )?(?:achievements?|accomplishments?|affiliations?|awards?|memberships?|projects?|admission|honou?rs?|publications?|volunteer\w*|interests?|hobbies|training|courses?|certifications?|certificates?|education|languages|references?)\b.*$/i;
+  /^(?:key |other |professional |additional |executive |personal |work )?(?:achievements?|referees?|accomplishments?|affiliations?|awards?|memberships?|projects?|admission|honou?rs?|publications?|volunteer\w*|interests?|hobbies|training|courses?|certifications?|certificates?|education|languages|references?)\b.*$/i;
 
 /**
  * Whether a skills entry is a heading rather than a skill: "SKILLS",
@@ -370,6 +387,9 @@ export function isSkillHeading(entry: string): boolean {
   const t = entry.trim();
   return SKILLS_SUBHEADING_RE.test(t) || (/:$/.test(t) && t.length <= 40);
 }
+
+/** A references heading inside ACHIEVEMENTS ("References", "Executive References", "Referees:"). */
+const REFERENCES_HEADING_RE = /^(?:\w+ )?(?:references?|referees?)\s*:?$/i;
 
 /**
  * Split an ACHIEVEMENTS block into the skills it lists and everything else.
@@ -387,6 +407,10 @@ export function splitAchievementSkills(text: string): { skills: string[]; rest: 
   const skills: string[] = [];
   const kept: string[] = [];
   let inSkills = false;
+  // Referees listed under ACHIEVEMENTS are other people's names and contact
+  // details: they are neither the candidate's skills nor achievements, so
+  // everything from a references heading to the next heading is dropped.
+  let inReferences = false;
   const allLines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   for (let li = 0; li < allLines.length; li++) {
     const line = allLines[li];
@@ -394,6 +418,15 @@ export function splitAchievementSkills(text: string): { skills: string[]; rest: 
     const nextIsBullet = /^[•▪●◦‣∙·*-]/.test(allLines[li + 1] ?? "");
     const bulleted = /^[•▪●◦‣∙·*-]/.test(line);
     const isHeading = !bulleted && line.length <= 60 && !/[.;]$/.test(line);
+    if (isHeading && REFERENCES_HEADING_RE.test(line)) {
+      inReferences = true;
+      inSkills = false;
+      continue;
+    }
+    if (inReferences) {
+      if (!isHeading || !(SKILLS_SUBHEADING_RE.test(line) || OTHER_SECTION_RE.test(line))) continue;
+      inReferences = false;
+    }
     if (isHeading) {
       if (SKILLS_SUBHEADING_RE.test(line)) {
         inSkills = true;

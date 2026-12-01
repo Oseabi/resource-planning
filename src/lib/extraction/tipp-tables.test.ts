@@ -287,6 +287,37 @@ describe("parseTippTables on the issued template", () => {
     expect(flat).toContain("Business Analysis");
   });
 
+  it("reads a table with one skill per row and its level beside it", () => {
+    const r = parseTippTables([
+      HEADER,
+      [["SKILLS"]],
+      [
+        ["SKILLS", "PROFICIENCY", "YEARS OF EXPERIENCE"],
+        ["Programming Languages", "", ""],
+        ["STATA", "Advanced", "11+ Years"],
+        ["SPSS", "Advanced", "11+ Years"],
+        ["Methodologies", "", ""],
+        ["Time-series Analysis", "Expert", "10 Years"],
+      ],
+    ]);
+    expect(r?.skill_matrix).toEqual([
+      { category: "Programming Languages", skills: [{ name: "STATA", years: "11+ Years" }, { name: "SPSS", years: "11+ Years" }] },
+      { category: "Methodologies", skills: [{ name: "Time-series Analysis", years: "10 Years" }] },
+    ]);
+  });
+
+  it("reads a list wrapped in its proficiency level as the skills it lists", () => {
+    const r = parseTippTables([
+      HEADER,
+      [["SKILLS"]],
+      [
+        ["SKILLS", "PROFICIENCY", "YEARS OF EXPERIENCE"],
+        ["Databases", "Advanced (SQL Server, MySQL, Azure Data Lake)", "5 years"],
+      ],
+    ]);
+    expect(r?.skill_matrix?.[0].skills.map((s) => s.name)).toEqual(["SQL Server", "MySQL", "Azure Data Lake"]);
+  });
+
   it("splits a semicolon list on the semicolons alone, commas included in the items", () => {
     const r = parseTippTables([
       HEADER,

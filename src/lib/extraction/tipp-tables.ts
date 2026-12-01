@@ -332,12 +332,19 @@ function matrixRows(rows: string[][]): SkillCategory[] {
  * eight skills, each a whole sentence.
  */
 function splitSkillCell(cell: string): string[] {
+  // The 2026 template's PROFICIENCY column is often typed as "Advanced (SQL,
+  // Python, DAX)": the level wraps the list, and read as written it became
+  // one skill called "Advanced (SQL, Python, DAX)".
+  cell = cell.replace(/^\s*(?:advanced|intermediate|expert|basic|beginner|proficient|strong)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/gim, "$1");
   const separator = cell.includes(";") ? /\n|;/ : /\n|,(?![^(]*\))/;
   return cell
     .split(separator)
     .map((n) => n.trim().replace(/[.;]$/, ""))
     .filter(Boolean);
 }
+
+/** A proficiency level typed in the SKILLSET table's middle column. */
+const PROFICIENCY_RE = /^(?:advanced|intermediate|expert|exceptional|basic|beginner|novice|proficient|competent|strong|good|excellent|fair)$/i;
 
 /**
  * Rows of the SKILLSET table. The category is the first cell, the skills the
@@ -348,13 +355,28 @@ function splitSkillCell(cell: string): string[] {
  */
 function skillRows(rows: string[][]): SkillCategory[] {
   const out: SkillCategory[] = [];
+  let label: string | null = null;
   for (const r of rows) {
     if (isEmptyRow(r) || isColumnHeader(r, ["SKILLS", "PROFICIENCY", "YEARS OF EXPERIENCE"])) continue;
     const category = (r[0] ?? "").trim();
     const names = splitSkillCell(r[1] ?? "");
     const years = (r[2] ?? "").split("\n").map((y) => y.trim()).filter(Boolean);
 
-    if (names.length === 0) continue;
+    if (names.length === 0) {
+      label = category || label;
+      continue;
+    }
+    // Some CVs fill the table one skill per row: the skill in the first
+    // column, its level ("Advanced") in the second, under a label row of
+    // its own ("Programming Languages"). The level is not a skill.
+    if (names.length === 1 && PROFICIENCY_RE.test(names[0]) && category) {
+      const entry = { name: category, years: years[0] ?? null };
+      const group = label ?? "General";
+      const last = out[out.length - 1];
+      if (last && last.category === group) last.skills.push(entry);
+      else out.push({ category: group, skills: [entry] });
+      continue;
+    }
     const entries = names.map((name, i) => ({
       name,
       years: years.length === names.length ? years[i] : (years[0] ?? null),

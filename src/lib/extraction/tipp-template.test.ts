@@ -351,6 +351,16 @@ describe("expandSkillLine", () => {
     expect(skills).toEqual(["Project Management", "Visual Basic", "corporate communications"]);
   });
 
+  it("drops the group label a skills line starts with", () => {
+    expect(expandSkillLine("Technical: Python, SQL, Power BI")).toEqual(["Python", "SQL", "Power BI"]);
+    expect(expandSkillLine("Reporting Tools: Power BI")).toEqual(["Power BI"]);
+    expect(expandSkillLine("Risk Leadership: Operational Risk | Model Risk")).toEqual(["Operational Risk", "Model Risk"]);
+  });
+
+  it("keeps a certificate name that contains a colon", () => {
+    expect(expandSkillLine("Microsoft Certified: Azure Fundamentals")).toEqual(["Microsoft Certified: Azure Fundamentals"]);
+  });
+
   it("splits on semicolons when the line uses them, keeping commas inside the items", () => {
     expect(expandSkillLine("Sparx Enterprise Architect; Jira; Microsoft Excel, Word and PowerPoint.")).toEqual([
       "Sparx Enterprise Architect",
@@ -443,9 +453,34 @@ describe("splitAchievementSkills, grouped skills", () => {
   });
 });
 
+describe("splitAchievementSkills, referees listed among the skills", () => {
+  it("drops the referees and goes on reading the skills after them", () => {
+    const { skills, rest } = splitAchievementSkills(
+      "Core Competencies:\nModel Monitoring\nExecutive References\nJane Example: Head of Data | Example Bank — jane@example.com\nTechnical Skills\nPython, SQL",
+    );
+    expect(skills).toEqual(["Model Monitoring", "Python", "SQL"]);
+    expect(rest).not.toContain("example.com");
+  });
+});
+
 describe("splitAchievementSkills, Skills and Knowledge with group labels", () => {
   it("skips the group labels of a bulleted list", () => {
     const { skills } = splitAchievementSkills("Skills and Knowledge\nOperating Systems & Platforms\n• Windows (7, 10, 11)\nNetworking\n• Active Directory");
     expect(skills).toEqual(["Windows (7, 10, 11)", "Active Directory"]);
+  });
+});
+
+describe("parseTextToFields, jobs written as paragraphs beside the template's tables", () => {
+  it("takes the duties from the text when the tables gave none", () => {
+    const text = [
+      "FULL NAME (S)", "Test Person", "POSITION", "Developer", "DESIGNATED GROUP", "African Male",
+      "CAREER SUMMARY", "COMPANY", "POSITION", "DURATION", "Example Ltd", "Developer", "January 2020 - Current",
+      "EMPLOYMENT HISTORY", "Company", "Example Ltd", "Role", "Developer", "Duration", "January 2020 - Current",
+      "Duties", "Built reporting tools.", "Maintained the data warehouse.",
+    ].join("\n");
+    const tables = [[["FULL NAME (S)", "Test Person"], ["POSITION", "Developer"]]];
+    const fields = parseTextToFields(text, "test.docx", tables);
+    expect(fields.full_name).toBe("Test Person");
+    expect(fields.work_experience[0]?.description).toContain("Built reporting tools.");
   });
 });
