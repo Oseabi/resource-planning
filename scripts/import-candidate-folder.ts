@@ -424,7 +424,9 @@ async function main() {
           JSON.stringify({ folder, cv: cv.rel, engine: plan.engine, fields, raw_text: result.raw_text }, null, 2),
         );
       }
-      if (result.no_text_found) {
+      // A scan has no text to read, but a correction that names the person
+      // was typed from the scan itself, so the record it gives can load.
+      if (result.no_text_found && !override.fields?.full_name) {
         plan.hold = "the CV is a scan with no text in it";
       } else if (!fields.full_name.trim()) {
         plan.hold = "the reader found no name in the CV";
