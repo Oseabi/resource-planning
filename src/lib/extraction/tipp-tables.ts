@@ -566,6 +566,11 @@ export function parseTippTables(
     }
   }
 
+  // A section heading the certificates table ran into ("ACHIEVEMENTS") is not a certificate.
+  for (let i = certificates.length - 1; i >= 0; i--) {
+    if (/^(?:OTHER )?ACHIEVEMENTS|^SKILL(?:S|SET)\b|^PROJECTS$|^EMPLOYMENT/i.test(certificates[i].a.trim())) certificates.splice(i, 1);
+  }
+
   // Certifications also sit in the qualification table on many of these CVs.
   const educationRows = education.filter((r) => !looksLikeCertification(r.a, r.b || null));
   const certFromEducation = education.filter((r) => looksLikeCertification(r.a, r.b || null));

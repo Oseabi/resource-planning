@@ -355,7 +355,11 @@ export function expandSkillLine(line: string): string[] {
 
 /** A sub-heading inside ACHIEVEMENTS that introduces a list of skills. */
 const SKILLS_SUBHEADING_RE =
-  /^(?:core |key |professional |technical |behaviou?ral |functional |personal |soft )?(?:skills?|skill ?set|competenc(?:e|es|ies)|areas of expertise)(?:\s+(?:and|&)\s+(?:skills?|competenc(?:e|es|ies)|(?:key )?areas of expertise|strengths?))?\s*:?$/i;
+  /^(?:core |key |professional |technical |behaviou?ral |functional |personal |soft )?(?:skills?|skill ?set|competenc(?:e|es|ies)|areas of expertise)(?:\s+(?:and|&)\s+(?:skills?|competenc(?:e|es|ies)|(?:key )?areas of expertise|strengths?|knowledge))?\s*:?$/i;
+
+/** A heading inside ACHIEVEMENTS that ends a skills list rather than continuing it. */
+const OTHER_SECTION_RE =
+  /^(?:key |other |professional |additional )?(?:achievements?|accomplishments?|affiliations?|awards?|memberships?|projects?|admission|honou?rs?|publications?|volunteer\w*|interests?|hobbies|training|courses?|certifications?|certificates?|education|languages|references?)\b.*$/i;
 
 /**
  * Whether a skills entry is a heading rather than a skill: "SKILLS",
@@ -383,14 +387,32 @@ export function splitAchievementSkills(text: string): { skills: string[]; rest: 
   const skills: string[] = [];
   const kept: string[] = [];
   let inSkills = false;
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
+  const allLines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  for (let li = 0; li < allLines.length; li++) {
+    const line = allLines[li];
+    const raw = line;
+    const nextIsBullet = /^[•▪●◦‣∙·*-]/.test(allLines[li + 1] ?? "");
     const bulleted = /^[•▪●◦‣∙·*-]/.test(line);
     const isHeading = !bulleted && line.length <= 60 && !/[.;]$/.test(line);
     if (isHeading) {
-      inSkills = SKILLS_SUBHEADING_RE.test(line);
-      if (!inSkills) kept.push(line);
+      if (SKILLS_SUBHEADING_RE.test(line)) {
+        inSkills = true;
+        continue;
+      }
+      // Inside a skills list, a label ending in a colon ("Languages and
+      // Frameworks:", "Databases:") is a group of that list, and a short
+      // line without a bullet ("C#, Angular") is skills, unless it plainly
+      // starts another section.
+      if (inSkills && /:$/.test(line)) continue;
+      // In a bulleted list, a line without a bullet is a group label
+      // ("Operating Systems & Platforms"), not a skill.
+      if (inSkills && nextIsBullet && !OTHER_SECTION_RE.test(line)) continue;
+      if (inSkills && !OTHER_SECTION_RE.test(line)) {
+        skills.push(...expandSkillLine(line));
+        continue;
+      }
+      inSkills = false;
+      kept.push(line);
       continue;
     }
     if (inSkills) skills.push(...expandSkillLine(line));

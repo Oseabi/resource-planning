@@ -142,3 +142,11 @@ describe("parseSubmissionForm, a designation after the name", () => {
     expect(f.certifications[0]).toBe("CA(SA)");
   });
 });
+
+describe("parseSubmissionForm, an email field", () => {
+  it("reads the candidate's email from its own label", () => {
+    const f = parseSubmissionForm(WORD.replace("NOTICE PERIOD\n1 Month\n", "NOTICE PERIOD\n1 Month\nEMAIL ADDRESS\ntest.person@example.com\n"), NOW)!;
+    expect(f.email).toBe("test.person@example.com");
+    expect(f.availability_note).toBe("1 Month");
+  });
+});

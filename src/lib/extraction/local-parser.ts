@@ -23,7 +23,7 @@ import { splitSections } from "@/lib/extraction/sections";
 import { emptyExtractedFields, type ExtractedCandidateFields } from "@/lib/extraction/types";
 import { parseTippTemplate, looksLikeTippTemplate } from "@/lib/extraction/tipp-template";
 import { parseTippTables } from "@/lib/extraction/tipp-tables";
-import { parseSubmissionForm } from "@/lib/extraction/submission-form";
+import { looksLikeSubmissionForm, parseSubmissionForm } from "@/lib/extraction/submission-form";
 import type { DocumentTables } from "@/lib/extraction/docx-tables";
 
 function dedupe(values: string[]): string[] {
@@ -192,6 +192,14 @@ export function parseTextToFields(
   filename?: string,
   tables: DocumentTables = [],
 ): ExtractedCandidateFields {
+  // The 2019-20 client submission form shares some labels with the template,
+  // so the template's table reader would claim a Word copy and find no name.
+  // When the text is plainly that form, its own reader goes first.
+  if (looksLikeSubmissionForm(text)) {
+    const form = parseSubmissionForm(text);
+    if (form?.full_name) return form;
+  }
+
   // Real tables beat reconstructed ones, so they are tried first. Falls through
   // for PDFs, which carry no table structure, and for anything the table reader
   // does not recognise as the template.

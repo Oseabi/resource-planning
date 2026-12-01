@@ -40,6 +40,7 @@ const HEADER_LABELS = [
   ["group", /^DESIGNATED GROUP\b/i],
   ["languages", /^LANGUAGES\b/i],
   ["notice", /^NOTICE PERIOD\b/i],
+  ["email", /^E-?MAIL(?: ADDRESS)?\b/i],
 ] as const;
 
 const SECTIONS: [string, RegExp][] = [
@@ -252,6 +253,8 @@ export function parseSubmissionForm(text: string, now: Date = new Date()): Extra
   fields.full_name = designation ? name.slice(0, designation.index).trim() : name;
   fields.current_role = headerValue(lines, /^POSITION\b/i);
   fields.designated_group = headerValue(lines, /^DESIGNATED GROUP\b/i);
+  const email = headerValue(lines, /^E-?MAIL(?: ADDRESS)?\b/i);
+  fields.email = email && /@/.test(email) ? email : null;
   fields.languages = splitList(headerValue(lines, /^LANGUAGES\b/i));
   fields.date_of_birth = dateOfBirth(headerValue(lines, /^ID NUMBER\s*\/\s*DOB\b/i));
   const notice = headerValue(lines, /^NOTICE PERIOD\b/i);

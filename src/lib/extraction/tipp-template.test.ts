@@ -432,3 +432,20 @@ describe("mapAvailability, a notice in days", () => {
     expect(mapAvailability("Immediately")).toBe("available");
   });
 });
+
+describe("splitAchievementSkills, grouped skills", () => {
+  it("keeps reading skills across labelled groups", () => {
+    const { skills, rest } = splitAchievementSkills(
+      "Key Achievements\n• Built a national system.\nTechnical Skills\nLanguages and Frameworks:\nC#, Angular\nDatabases:\nSQL Server",
+    );
+    expect(skills).toEqual(["C#", "Angular", "SQL Server"]);
+    expect(rest).toBe("Key Achievements\n• Built a national system.");
+  });
+});
+
+describe("splitAchievementSkills, Skills and Knowledge with group labels", () => {
+  it("skips the group labels of a bulleted list", () => {
+    const { skills } = splitAchievementSkills("Skills and Knowledge\nOperating Systems & Platforms\n• Windows (7, 10, 11)\nNetworking\n• Active Directory");
+    expect(skills).toEqual(["Windows (7, 10, 11)", "Active Directory"]);
+  });
+});
