@@ -22,6 +22,7 @@ export interface DriveItem {
   webUrl?: string;
   file?: { mimeType?: string };
   folder?: unknown;
+  parentReference?: { id?: string; path?: string };
 }
 
 export function isSharePointConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -97,7 +98,7 @@ export async function graphFetch(path: string, init: RequestInit = {}, fetchImpl
   }
 }
 
-const ITEM_FIELDS = "$select=id,name,size,webUrl,file,folder";
+const ITEM_FIELDS = "$select=id,name,size,webUrl,file,folder,parentReference";
 
 /** The item at a library-relative path, or null when nothing is there. */
 export async function getItemByPath(driveId: string, relativePath: string, fetchImpl: Fetch = fetch): Promise<DriveItem | null> {
@@ -124,6 +125,29 @@ export async function getItem(driveId: string, itemId: string, fetchImpl: Fetch 
 /** The file's bytes as a stream; Graph redirects to a short-lived download URL that fetch follows. */
 export async function downloadItem(driveId: string, itemId: string, fetchImpl: Fetch = fetch): Promise<Response> {
   return graphFetch(`/drives/${driveId}/items/${encodeURIComponent(itemId)}/content`, {}, fetchImpl);
+}
+
+/** Rename a file or folder in place. Its id, and every link stored to it, stay the same. */
+export async function renameItem(driveId: string, itemId: string, newName: string, fetchImpl: Fetch = fetch): Promise<DriveItem> {
+  const res = await graphFetch(
+    `/drives/${driveId}/items/${encodeURIComponent(itemId)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName }) },
+    fetchImpl,
+  );
+  return (await res.json()) as DriveItem;
+}
+
+/** The folders directly inside a library folder (one page per call, followed to the end). */
+export async function listChildFolders(driveId: string, folderPath: string, fetchImpl: Fetch = fetch): Promise<DriveItem[]> {
+  const out: DriveItem[] = [];
+  let next: string | null = `/drives/${driveId}/root:/${encodeDrivePath(folderPath)}:/children?$select=id,name,folder&$top=200`;
+  while (next) {
+    const res = await graphFetch(next, {}, fetchImpl);
+    const page = (await res.json()) as { value: DriveItem[]; "@odata.nextLink"?: string };
+    out.push(...page.value.filter((i) => i.folder));
+    next = page["@odata.nextLink"] ? page["@odata.nextLink"].replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null;
+  }
+  return out;
 }
 
 /**

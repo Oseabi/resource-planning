@@ -107,9 +107,9 @@ async function findDuplicate(
  * Keep an uploaded CV: in SharePoint when it is configured, otherwise in the
  * private bucket. Returns the columns to set on the candidate row.
  */
-async function uploadCv(file: File, candidateId: string): Promise<CandidateUpdate> {
+async function uploadCv(file: File, candidateId: string, fullName: string): Promise<CandidateUpdate> {
   const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
-  const stored = await storeCandidateFile(file, candidateId, `candidates/${crypto.randomUUID()}.${ext}`);
+  const stored = await storeCandidateFile(file, { id: candidateId, fullName }, `candidates/${crypto.randomUUID()}.${ext}`);
   return stored.kind === "drive"
     ? { cv_drive_id: stored.driveId, cv_drive_item_id: stored.itemId, cv_file_path: null, cv_original_filename: sanitizeFilename(file.name) }
     // The SharePoint columns are left out here so a bucket upload also works on
@@ -156,7 +156,7 @@ export async function saveCandidate(formData: FormData): Promise<SaveCandidateSt
   const file = formData.get("file");
   if (file instanceof File && file.size > 0) {
     try {
-      cvColumns = await uploadCv(file, newId);
+      cvColumns = await uploadCv(file, newId, fields.full_name);
     } catch (e) {
       return { status: "error", message: e instanceof Error ? e.message : "CV upload failed." };
     }
@@ -223,7 +223,7 @@ export async function updateCandidate(formData: FormData): Promise<SaveCandidate
   const file = formData.get("file");
   if (file instanceof File && file.size > 0) {
     try {
-      Object.assign(updates, await uploadCv(file, candidateId));
+      Object.assign(updates, await uploadCv(file, candidateId, fields.full_name));
     } catch (e) {
       return { status: "error", message: e instanceof Error ? e.message : "CV upload failed." };
     }

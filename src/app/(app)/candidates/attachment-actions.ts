@@ -67,9 +67,12 @@ export async function uploadCandidateAttachment(formData: FormData): Promise<Att
   const fileError = attachmentFileError(file);
   if (fileError) return { error: fileError };
 
+  // The person's name names their folder in SharePoint.
+  const { data: owner } = await supabase.from("candidates").select("full_name").eq("id", candidateId).maybeSingle();
+
   let stored: StoredFile;
   try {
-    stored = await storeCandidateFile(file, candidateId, attachmentStoragePath(crypto.randomUUID(), file.name),
+    stored = await storeCandidateFile(file, { id: candidateId, fullName: owner?.full_name ?? null }, attachmentStoragePath(crypto.randomUUID(), file.name),
                                       attachmentContentType(file.name, file.type));
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Upload failed." };

@@ -56,6 +56,36 @@ export function safeDriveName(name: string): string {
   return name.replace(/["*:<>?/\\|]/g, "_").replace(/[. ]+$/, "") || "file";
 }
 
+/**
+ * The folder under "App uploads" for one candidate: their name and the first
+ * eight characters of their id, e.g. "Thabo Nkosi (4ddd8d5e)". The name is so
+ * people can find it in SharePoint; the id part keeps two people with the same
+ * name apart. Without a name it is the short id alone.
+ */
+export function appUploadFolderName(fullName: string | null | undefined, candidateId: string): string {
+  const short = candidateId.replace(/-/g, "").slice(0, 8);
+  const name = (fullName ?? "").replace(/\s+/g, " ").trim();
+  return name ? `${safeDriveName(name)} (${short})` : short;
+}
+
+/**
+ * The library path of an item's parent folder, from Graph's parentReference.path
+ * ("/drive/root:/a/b" or "/drives/<id>/root:/a/b", percent-encoded). Null for
+ * the library root or a path in another form.
+ */
+export function pathFromParentReference(parentPath: string | null | undefined): string | null {
+  if (!parentPath) return null;
+  const i = parentPath.indexOf("root:");
+  if (i < 0) return null;
+  const rest = parentPath.slice(i + "root:".length).replace(/^\/+/, "");
+  if (!rest) return null;
+  try {
+    return decodeURIComponent(rest);
+  } catch {
+    return rest;
+  }
+}
+
 /** Graph's simple upload takes up to 4 MB; larger files need an upload session. */
 export const SIMPLE_UPLOAD_LIMIT = 4 * 1024 * 1024;
 
