@@ -588,11 +588,16 @@ const EMPLOYMENT_LABELS: Record<string, keyof EmploymentBlock> = {
   responsibilities: "duties",
 };
 
+/** "Reason for leaving: ..." ("Reasons for wanting to leave", "Reason for resignation"), and the same with its value. */
+export const REASON_RE = /^[•▪●◦‣∙·*\s-]*reasons? for (?:leaving|wanting to leave|resignation)\b/i;
+export const REASON_VALUE_RE = /^[•▪●◦‣∙·*\s-]*reasons? for (?:leaving|wanting to leave|resignation)\s*:?\s*[^\s:]/i;
+
 /** Read the EMPLOYMENT RECORD blocks: label/value pairs plus a duty list. */
 export function parseEmploymentRecord(lines: string[]): EmploymentBlock[] {
   const blocks: EmploymentBlock[] = [];
   let current: EmploymentBlock | null = null;
   let field: keyof EmploymentBlock | null = null;
+  let skipReason = false;
 
   for (const line of lines) {
     const label = EMPLOYMENT_LABELS[line.toLowerCase().replace(/[:\s]+$/, "")];
@@ -612,6 +617,16 @@ export function parseEmploymentRecord(lines: string[]): EmploymentBlock[] {
     }
 
     if (field === "duties") {
+      // "Reason for leaving" is the template's own field, not a duty; a
+      // label on its own line carries its value on the next.
+      if (REASON_RE.test(line)) {
+        skipReason = !REASON_VALUE_RE.test(line);
+        continue;
+      }
+      if (skipReason) {
+        skipReason = false;
+        if (!/^[•▪●◦‣∙·*-]/.test(line)) continue;
+      }
       current.duties.push(line);
     } else if (field && current[field] === null) {
       // Only the first line after a label is its value; anything further is a

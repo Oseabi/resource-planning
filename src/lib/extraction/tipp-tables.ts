@@ -31,6 +31,8 @@ import {
   isSkillHeading,
   mostRecentRole,
   yearsFromRows,
+  REASON_RE,
+  REASON_VALUE_RE,
 } from "@/lib/extraction/tipp-template";
 
 /**
@@ -252,7 +254,17 @@ function employmentBlocks(rows: string[][]): EmploymentBlock[] {
     }
   }
 
+  let skipReason = false;
   for (const line of lines) {
+    // "Reason for leaving" is the template's own field, not a duty.
+    if (REASON_RE.test(line)) {
+      skipReason = !REASON_VALUE_RE.test(line);
+      continue;
+    }
+    if (skipReason) {
+      skipReason = false;
+      if (!BULLET_LINE_RE.test(line)) continue;
+    }
     const sub = line.match(SUB_ROLE_RE);
     if (sub) {
       current = { company: main.company, client: main.client, role: sub[1].trim(), duration: `${sub[2]} - ${sub[3]}`, duties: [] };

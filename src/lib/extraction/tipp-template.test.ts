@@ -484,3 +484,13 @@ describe("parseTextToFields, jobs written as paragraphs beside the template's ta
     expect(fields.work_experience[0]?.description).toContain("Built reporting tools.");
   });
 });
+
+describe("parseEmploymentRecord, reason for leaving", () => {
+  it("keeps the reason for leaving out of the duties", () => {
+    const [b] = parseEmploymentRecord([
+      "Company", "Example Ltd", "Role", "Clerk", "Duration", "January 2020 - March 2021",
+      "Duties:", "Filing", "Reason for Leaving:", "Contract ended", "Capturing invoices", "Reason for leaving: Relocation",
+    ]);
+    expect(b.duties).toEqual(["Filing", "Capturing invoices"]);
+  });
+});
