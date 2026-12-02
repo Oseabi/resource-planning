@@ -130,6 +130,37 @@ describe("guessName", () => {
   it("returns null when neither text nor filename yields a name", () => {
     expect(guessName("2015 2019", "document_final_v2.pdf")).toBeNull();
   });
+
+  it("never takes a heading for the name", () => {
+    expect(guessName("CURRICULUM VITAE\nThabo Example\nEmail: thabo@example.com")).toBe("Thabo Example");
+    expect(guessName("Personal Information\nSurname: Example\nBrief Profile\nLerato Sample\nCape Town")).toBe("Lerato Sample");
+    expect(guessName("Curriculum Vitae\nPersonal Details\nSenior Certificate", "cv.pdf")).toBeNull();
+  });
+
+  it("prefers a labelled name, on its line or the next", () => {
+    expect(guessName("RESUME\nData Analyst\nFull Name: Sipho Example")).toBe("Sipho Example");
+    expect(guessName("Personal details\nFull Names\nNaledi Grace Example\nNationality")).toBe("Naledi Grace Example");
+    expect(guessName("Name & Surname: Kagiso Example")).toBe("Kagiso Example");
+  });
+
+  it("strips what surrounds a name", () => {
+    expect(guessName("CV of Zanele Example")).toBe("Zanele Example");
+    expect(guessName("Mr Pieter Example")).toBe("Pieter Example");
+    expect(guessName("Thandi Example's Resume")).toBe("Thandi Example");
+  });
+
+  it("joins first names to a surname given on its own line, and drops a maiden name", () => {
+    expect(guessName("Personal details\nSurname: Example\nFirst Names: Thabo James")).toBe("Thabo James Example");
+    expect(guessName("Name and Surname: Lerato Example nee Sample")).toBe("Lerato Example");
+  });
+
+  it("skips list items, addresses and phrases", () => {
+    expect(guessName("Database testing, GUI testing, regression testing\nSouth African Eastern Lane\nAs An Advocate\nNomsa Example")).toBe("Nomsa Example");
+  });
+
+  it("skips job titles, places and sentences", () => {
+    expect(guessName("Using Selenium Java\nBi Analyst\nCape Town\nAmara Example")).toBe("Amara Example");
+  });
 });
 
 describe("guessRole", () => {

@@ -139,27 +139,93 @@ export function guessName(text: string, filename?: string): string | null {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  for (const line of lines.slice(0, 6)) {
-    // Names often precede a comma with suffixes ("ALEXANDER CHEN, P.E.").
-    const candidate = line.split(",")[0].trim();
-    if (candidate.length > 2 && candidate.length < 50 && NAME_LINE_RE.test(candidate)) {
-      return toTitleCase(candidate);
+  // A labelled name ("Full Name: Thabo Nkosi", or the label on a line of its
+  // own with the name under it) beats a guess from the first lines.
+  for (let i = 0; i < Math.min(lines.length, 30); i++) {
+    const m = NAME_LABEL_RE.exec(lines[i]);
+    if (!m) continue;
+    let value = cleanNameLine(m[1]?.trim() ? m[1] : (lines[i + 1] ?? ""));
+    // "First names: Thabo James" with "Surname: Nkosi" on a line nearby.
+    if (value && !/surname/i.test(lines[i])) {
+      const surname = surnameNear(lines, i);
+      if (surname && !value.toLowerCase().includes(surname.toLowerCase())) value = `${value} ${surname}`;
     }
+    if (value && isPlausibleName(value)) return toTitleCase(value);
+  }
+
+  for (const line of lines.slice(0, 8)) {
+    // A name is never a sentence or a list item: it starts with a capital and
+    // anything after a comma is a short suffix ("ALEXANDER CHEN, P.E.").
+    if (!/^[A-Z]/.test(line)) continue;
+    const afterComma = line.includes(",") ? line.slice(line.indexOf(",") + 1).trim() : "";
+    if (afterComma.length > 12) continue;
+    const candidate = cleanNameLine(line);
+    if (candidate && isPlausibleName(candidate)) return toTitleCase(candidate);
   }
 
   return filename ? nameFromFilename(filename) : null;
 }
 
+/**
+ * A heading or label that opens many CVs. Read as a name it gave people called
+ * "Curriculum Vitae", "Personal Information" and "Brief Profile".
+ */
+const NOT_A_NAME_RE =
+  /^(?:curriculum\s+vitae|r[eé]sum[eé]|cv|personal\s+(?:details|information|particulars|profile|data)|(?:brief\s+|candidate\s+|professional\s+)?profile|candidate\s+(?:summary|details|overview)|contact(?:\s+details)?|address|(?:career\s+)?objective|(?:professional\s+|executive\s+|career\s+)?summary|introduction|cover\s+(?:page|letter)|references?|skills|education|(?:work\s+)?experience|employment(?:\s+history|\s+record)?|qualifications?|senior\s+certificate|matric\w*|declaration|about\s+me|page\s+\d+|current\s+studies|(?:are|i|using|the|my|to|for|with|and|of|in|this|we|our|your|please|dear|as|an|under|over|when|where)\b)/i;
+
+/** Words a person's name does not contain: job titles, places, schools, tools. */
+const NOT_IN_A_NAME_RE =
+  /\b(?:analyst|manager|developer|engineer|consultant|specialist|administrator|officer|assistant|director|accountant|graduate|intern|technician|clerk|coordinator|co-ordinator|architect|scientist|tester|secretary|receptionist|controller|certificate|diploma|degree|university|college|school|street|road|avenue|crescent|drive|estate|lane|town|city|province|africa|african|nationality|gauteng|johannesburg|pretoria|durban|centurion|sandton|selenium|java|python|curriculum|vitae|resume|profile|information|details|summary|studies|testing|management|processes|pressure|and|of|the|for|with|to|in|on|at)\b/i;
+
+/** "Full Name(s):", "Name & Surname:", "Names:", "Candidate name:" with or without the value. */
+const NAME_LABEL_RE =
+  /^(?:full\s+names?(?:\s*\(s\))?|name\s*(?:&|and)\s*surname|names?|candidate(?:['’]s)?\s+name|first\s+names?(?:\s*(?:&|and)\s*surname)?)\s*[:\-–]?\s*(.*)$/i;
+
+/** Strip what surrounds a name on its line: "CV of", "Mr", "'s Resume", a comma and suffixes. */
+function cleanNameLine(line: string): string {
+  return line
+    .split(",")[0]
+    .replace(/^(?:(?:curriculum\s+vitae|cv|r[eé]sum[eé])\s+of\s+|(?:mr|mrs|ms|miss|dr|prof)\.?\s+)/i, "")
+    .replace(/(?:[’']s)?(?:\s+(?:cv|r[eé]sum[eé]|curriculum\s+vitae))$/i, "")
+    .replace(/[’']s$/i, "")
+    .replace(/\s+n[ée]e\s+.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The value of a "Surname:" line within a few lines of a first-names label. */
+function surnameNear(lines: string[], i: number): string | null {
+  const start = Math.max(0, i - 4);
+  const near = lines.slice(start, i + 6);
+  for (let k = 0; k < near.length; k++) {
+    const m = /^surname\s*[:\-–]?\s*(.*)$/i.exec(near[k]);
+    if (!m) continue;
+    // The value on the label's line, or on the next line when the label stands alone.
+    const value = (m[1].trim() || near[k + 1] || "").trim();
+    if (/^[A-Za-z][A-Za-z'’ -]{1,30}$/.test(value) && !/^(?:first\s+)?names?\b/i.test(value)) return value;
+  }
+  return null;
+}
+
+/** Two to four words of letters, at least two of them real words, and not a heading. */
+function isPlausibleName(value: string): boolean {
+  if (value.length < 3 || value.length > 50 || !NAME_LINE_RE.test(value)) return false;
+  if (NOT_A_NAME_RE.test(value) || NOT_IN_A_NAME_RE.test(value)) return false;
+  return value.split(" ").filter((w) => w.replace(/[^A-Za-z]/g, "").length >= 2).length >= 2;
+}
+
 function nameFromFilename(filename: string): string | null {
   const base = filename
     .replace(/\.[^.]+$/, "")
+    // "LouisahRefilwe_Leketi" is two names written together.
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
     .replace(/\b(cv|resume|curriculum vitae|final|updated|copy)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (!base || /\d/.test(base)) return null;
   const words = base.split(" ").filter(Boolean);
-  if (words.length < 2 || words.length > 4) return null;
+  if (words.length < 2 || words.length > 4 || !isPlausibleName(base)) return null;
   return toTitleCase(base);
 }
 
