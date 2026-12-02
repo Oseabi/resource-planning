@@ -62,6 +62,11 @@ const SECTION_HEADINGS = [
   "CERTIFICATES AND COURSES",
   "SKILLS AND TRAINING",
   "SKILLS",
+  // The 2026 template's SKILLSET and PROJECTS tables. They only end the section
+  // before them here: the table reader reads their rows, which a PDF flattens
+  // into lines the text reader would take apart wrongly.
+  "SKILLSET",
+  "PROJECTS",
   "OTHER ACHIEVEMENTS",
   "EMPLOYMENT RECORD",
   "REFERENCE",
@@ -76,6 +81,9 @@ const TABLE_HEADERS = new Set([
   "INSTITUTION",
   "YEAR",
 ]);
+
+/** The 2026 SKILLSET table's column headers, which the flattened text lists as lines. */
+const SKILLSET_HEADERS = new Set(["PROFICIENCY", "YEARS OF EXPERIENCE", "YEARS"]);
 
 const MONTHS =
   "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec";
@@ -795,7 +803,7 @@ export function parseTippTemplate(
     ...sectionLines(sections, "SKILLS"),
     ...sectionLines(sections, "SKILLS AND TRAINING"),
   ]
-    .filter((s) => s.length > 1 && !TABLE_HEADERS.has(s.toUpperCase()))
+    .filter((s) => s.length > 1 && !TABLE_HEADERS.has(s.toUpperCase()) && !SKILLSET_HEADERS.has(s.toUpperCase()))
     .flatMap(expandSkillLine)
     .filter((s, i, all) => !isSkillHeading(s) && all.indexOf(s) === i);
 

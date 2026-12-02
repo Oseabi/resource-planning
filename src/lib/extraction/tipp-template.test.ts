@@ -483,6 +483,27 @@ describe("parseTextToFields, jobs written as paragraphs beside the template's ta
     expect(fields.full_name).toBe("Test Person");
     expect(fields.work_experience[0]?.description).toContain("Built reporting tools.");
   });
+
+  it("leaves out the template's unfilled bracketed prompts", () => {
+    const text = [
+      "FULL NAME (S)", "Test Person", "POSITION", "Data Capturer", "AVAILABILITY", "[Immediately Available / Notice Period]",
+      "CERTIFICATES AND COURSES", "Qualification", "Institution", "Year", "[Certificate/Course Name]", "[Institution]", "[Year]",
+      "SKILLSET", "Skills", "Proficiency", "Years of Experience", "Tools", "[List relevant tools]", "[X+ Years]",
+      "EMPLOYMENT HISTORY", "Company", "Example Ltd", "Role", "Data Capturer", "Duration", "January 2020 - Current",
+      "Duties", "Captured invoices.",
+    ].join("\n");
+    const tables = [
+      [["FULL NAME (S)", "Test Person"], ["POSITION", "Data Capturer"], ["AVAILABILITY", "[Immediately Available / Notice Period]"]],
+      [["SKILLSET"]],
+      [["Skills", "Proficiency", "Years of Experience"], ["Tools", "[List relevant tools]", "[X+ Years]"], ["Databases", "[e.g. SQL, PL/SQL]", ""]],
+    ];
+    const fields = parseTextToFields(text, "test.docx", tables);
+    const all = [...fields.skills, ...fields.technical_skills].join(" | ");
+    expect(all).not.toContain("[");
+    expect(fields.skills).not.toContain("Proficiency");
+    expect(fields.certifications).toEqual([]);
+    expect(fields.availability_note ?? "").not.toContain("[");
+  });
 });
 
 describe("parseEmploymentRecord, reason for leaving", () => {

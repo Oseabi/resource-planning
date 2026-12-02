@@ -187,11 +187,28 @@ function tippSectors(fields: ExtractedCandidateFields, summary: string | null): 
   return matchDictionary(source, [...VOCABULARY.sectors]);
 }
 
+/**
+ * A line that is wholly a bracketed template prompt, as the 2026 template
+ * ships its cells: "[List relevant tools]", "[X+ Years]", "[Immediately
+ * Available / Notice Period]". A consultant who did not fill a cell in leaves
+ * the prompt behind, and it is not the candidate's information.
+ */
+const PLACEHOLDER_LINE_RE = /^\[[^[\]]+\]$/;
+
+function withoutPlaceholders(value: string): string {
+  return value
+    .split("\n")
+    .filter((line) => !PLACEHOLDER_LINE_RE.test(line.trim()))
+    .join("\n");
+}
+
 export function parseTextToFields(
-  text: string,
+  rawText: string,
   filename?: string,
-  tables: DocumentTables = [],
+  rawTables: DocumentTables = [],
 ): ExtractedCandidateFields {
+  const text = withoutPlaceholders(rawText);
+  const tables = rawTables.map((table) => table.map((row) => row.map(withoutPlaceholders)));
   // The 2019-20 client submission form shares some labels with the template,
   // so the template's table reader would claim a Word copy and find no name.
   // When the text is plainly that form, its own reader goes first.

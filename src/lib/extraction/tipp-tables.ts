@@ -217,7 +217,9 @@ const SUB_ROLE_RE = new RegExp(
   "i",
 );
 
-const LABEL_RE = /^(company|client|role|position|duration|duties|responsibilities)\s*:?\s*(.*)$/i;
+// A label stands alone or is followed by a colon: "Company Secretarial
+// Services:" and "Responsibilities include ..." are duty lines, not labels.
+const LABEL_RE = /^(company|client|role|position|duration|duties|responsibilities)\s*(?::\s*(.*)|$)/i;
 
 /** A bullet at the start of a line, as the readers write one or a CV types one. */
 const BULLET_LINE_RE = /^[•\u25AA\u25CF\u2043\-\*]\s*/;
@@ -273,7 +275,7 @@ function employmentBlocks(rows: string[][]): EmploymentBlock[] {
     }
     const labelled = line.match(LABEL_RE);
     if (labelled) {
-      const [, key, rest] = labelled;
+      const [, key, rest = ""] = labelled;
       const k = key.toLowerCase();
       if (k === "company") main.company = rest.trim();
       else if (k === "client") main.client = rest.trim();

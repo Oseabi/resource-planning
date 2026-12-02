@@ -449,6 +449,25 @@ describe("parseTippTables on the issued template", () => {
     expect(jobs[1].title).toBe("Head of Architecture");
   });
 
+  it("keeps a duty heading that starts with a label word as a duty", () => {
+    const r = parseTippTables([
+      HEADER,
+      [["EMPLOYMENT RECORD"]],
+      [
+        ["Company", "Acme Holdings"],
+        ["Role", "Legal Manager"],
+        ["Duration", "January 2010 – May 2012"],
+        ["Duties:\nCompany Secretarial Services:\nPreparing board packs\nResponsibilities include drafting resolutions"],
+      ],
+    ]);
+    expect(r?.work_experience).toEqual([
+      expect.objectContaining({
+        company: "Acme Holdings",
+        description: "Company Secretarial Services:\nPreparing board packs\nResponsibilities include drafting resolutions",
+      }),
+    ]);
+  });
+
   it("reads a block with no sub-roles as one job, as before", () => {
     const r = parseTippTables([
       HEADER,
