@@ -165,7 +165,7 @@ export function parseTalentRequest(message: string): TalentQuery {
   const said = text.value.match(/(?:with|having|holding|has|have)(?: an?| the)? ((?:[a-z0-9+#.]+ ){1,4}?)(?:certificate|certification|cert|certified)s?(?= |$)/);
   if (said) {
     const name = said[1].trim();
-    if (name && !/^(a|an|the|any|some)$/.test(name)) q.certifications.push(name.toUpperCase() === name ? name : name.replace(/([a-z])/g, (m) => m.toUpperCase()));
+    if (name && !/^(a|an|the|any|some)$/.test(name)) q.certifications.push(name.toUpperCase() === name ? name : name.replace(/\b([a-z])/g, (m) => m.toUpperCase()));
     text.value = text.value.replace(said[0], " ");
   }
   text.value = text.value.replace(/(?:^| )(?:certificates?|certifications?|certs?|certified)(?= |$)/g, " ");

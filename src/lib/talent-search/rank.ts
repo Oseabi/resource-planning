@@ -70,7 +70,7 @@ export interface TalentAnswer {
  * generic developer: a Java or C# developer is a software developer.
  */
 const GENERIC_DEVELOPER = /^(software developer|software engineer|developer|programmer|software programmer)$/i;
-const ANY_DEVELOPER = /(developer|programmer|software engineer)/i;
+const ANY_DEVELOPER = /\b(developer|programmer|software engineer)\b/i;
 /** Half the words, the floor for being shown at all as a near miss. */
 const ROLE_NEAR = 0.5;
 
